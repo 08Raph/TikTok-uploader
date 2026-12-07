@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TikTok Daily Planner</title>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#11111b">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#f6f6f9;--card:#fff;--tx:#14141c;--mut:#6b6b7b;--ac:#fe2c55;--bd:#e3e3ea}
+@media(prefers-color-scheme:dark){:root{--bg:#11111b;--card:#1b1b28;--tx:#f1f1f6;--mut:#9a9ab0;--bd:#2c2c3d}}
+*{box-sizing:border-box}body{margin:0 auto;font:16px system-ui,sans-serif;background:var(--bg);color:var(--tx);padding:14px;max-width:720px}
+h1{font-size:20px;margin:6px 0}h2{font-size:13px;margin:0 0 8px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:14px;margin:12px 0}
+button,input,textarea{font:inherit;color:inherit}
+button{background:var(--ac);color:#fff;border:0;border-radius:12px;padding:10px 14px;cursor:pointer;margin:3px 3px 3px 0}
+button.big{width:100%;padding:15px;font-size:18px;font-weight:700;margin:8px 0}
+button.g{background:transparent;color:var(--tx);border:1px solid var(--bd)}button.s{padding:4px 10px;font-size:14px}
+input,textarea{background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:9px;width:100%}
+label{display:block;font-size:13px;color:var(--mut)}.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1;min-width:130px}
+video{width:100%;max-height:46vh;border-radius:12px;background:#000}
+.drop{border:2px dashed var(--bd);border-radius:14px;padding:22px;text-align:center;color:var(--mut);cursor:pointer;display:block}.drop.on{border-color:var(--ac);color:var(--ac)}
+.it{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--bd)}.it:first-child{border-top:0}
+.it img{width:44px;height:58px;object-fit:cover;border-radius:8px;background:#000}.it .m{flex:1;min-width:0}
+.nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mut{color:var(--mut);font-size:13px}
+.pill{font-size:12px;padding:2px 9px;border-radius:99px;background:#1a9f5b;color:#fff;vertical-align:middle}.pill.o{background:#e08a00}
+.bar{height:8px;background:var(--bd);border-radius:9px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--ac)}
+details summary{cursor:pointer;font-weight:600}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#000d;color:#fff;padding:10px 16px;border-radius:10px;display:none;max-width:90%;z-index:9}
+</style></head><body>
+<h1>TikTok Daily Planner <span id="net" class="pill">online</span> <button class="g s" id="inst" style="display:none">Install app</button></h1>
+<div class="card" id="today"></div>
+<label class="drop" id="dz"><input type="file" id="f" accept="video/*" multiple hidden>＋ Tap or drop your videos here<br><span class="mut">They stay on this device. Works offline.</span></label>
+<div class="card"><h2>Coming up</h2><div id="q"></div></div>
+<div class="card"><details><summary>Settings</summary><br>
+<div class="row"><div><label>Caption (use {n} for part number)</label><input id="tpl"></div>
+<div><label>First part #</label><input id="sp" type="number" min="1"></div></div>
+<div class="row" style="margin-top:8px"><div><label>Start date</label><input id="sd" type="date"></div>
+<div><label>Daily reminder time</label><input id="rt" type="time"></div></div>
+<button class="g" id="rem">Turn on reminders</button><button class="g" id="exp">Export backup</button><label class="g" style="display:inline-block;border:1px solid var(--bd);border-radius:12px;padding:10px 14px;margin:3px;cursor:pointer;color:var(--tx);font-size:16px">Import backup<input type="file" id="imp" accept=".json" hidden></label><div class="mut" id="stor"></div></details></div>
+<div class="card"><details><summary>Posted (<span id="pc">0</span>)</summary><div id="p"></div></details></div>
+<div id="toast"></div>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const iso=d=>{const x=new Date(d);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')};
+const addDays=(s,n)=>{const d=new Date(s+'T12:00');d.setDate(d.getDate()+n);return iso(d)},fmt=s=>new Date(s+'T12:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t._t);t._t=setTimeout(()=>t.style.display='none',3500)}
+let cfg;try{cfg=JSON.parse(localStorage.getItem('tdu-cfg'))}catch(e){}
+cfg=Object.assign({tpl:'Part {n} #series #fyp',sp:1,sd:iso(new Date()),rt:'18:00',rem:false,lastPost:'',lastNotif:''},cfg||{});
+const saveCfg=()=>{try{localStorage.setItem('tdu-cfg',JSON.stringify(cfg))}catch(e){}};
+for(const k of ['tpl','sp','sd','rt'])$(k).value=cfg[k],$(k).oninput=()=>{cfg[k]=k==='sp'?(+$(k).value||1):($(k).value||cfg[k]);saveCfg();render()};
+const open=()=>new Promise((res,rej)=>{const r=indexedDB.open('tdu',1);r.onupgradeneeded=()=>r.result.createObjectStore('items',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+async function tx(m,fn){const db=await open();return new Promise((res,rej)=>{const t=db.transaction('items',m),o=fn(t.objectStore('items'));t.oncomplete=()=>res(o&&o.result);t.onerror=()=>rej(t.error)})}
+const all=async()=>(await tx('readonly',s=>s.getAll())).sort((a,b)=>a.order-b.order),put=i=>tx('readwrite',s=>s.put(i)),del=id=>tx('readwrite',s=>s.delete(id));
+let items=[],curUrl='';
+function thumb(file){return new Promise(res=>{const v=document.createElement('video'),u=URL.createObjectURL(file);v.muted=true;v.playsInline=true;v.preload='metadata';v.src=u;
+ const done=d=>{URL.revokeObjectURL(u);res(d||'')};setTimeout(()=>done(''),5000);v.onerror=()=>done('');
+ v.onloadeddata=()=>{v.currentTime=Math.min(0.5,(v.duration||1)/2)};
+ v.onseeked=()=>{try{const c=document.createElement('canvas');c.width=88;c.height=116;const x=c.getContext('2d'),r=Math.max(88/v.videoWidth,116/v.videoHeight);
+  x.drawImage(v,(88-v.videoWidth*r)/2,(116-v.videoHeight*r)/2,v.videoWidth*r,v.videoHeight*r);done(c.toDataURL('image/jpeg',.6))}catch(e){done('')}}})}
+async function addFiles(list){const fs=[...list].filter(f=>f.type.startsWith('video/')||/\.(mp4|mov|webm)$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+ if(!fs.length)return toast('No videos found');let o=items.reduce((m,i)=>Math.max(m,i.order),0);
+ for(const f of fs)await put({id:crypto.randomUUID(),name:f.name,blob:f,order:++o,caption:'',postedOn:'',thumb:await thumb(f)});
+ toast(fs.length+' video(s) added');render()}
+$('f').onchange=e=>{addFiles(e.target.files);e.target.value=''};
+const dz=$('dz');['dragover','dragenter'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('on')}));
+['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('on')}));dz.addEventListener('drop',e=>addFiles(e.dataTransfer.files));
+const part=i=>cfg.sp+items.indexOf(i),cap=i=>(i.caption||cfg.tpl).replaceAll('{n}',part(i)).replaceAll('{title}',i.name.replace(/\.[^.]+$/,''));
+const today=()=>iso(new Date());
+function dates(q){let d=cfg.sd>today()?cfg.sd:today();if(cfg.lastPost===today()&&d<=cfg.lastPost)d=addDays(cfg.lastPost,1);if(cfg.skip===today()&&d<=cfg.skip)d=addDays(cfg.skip,1);return q.map((_,k)=>addDays(d,k))}
+async function render(){items=await all();const q=items.filter(i=>!i.postedOn),p=items.filter(i=>i.postedOn),ds=dates(q),n=q[0],doneToday=cfg.lastPost===today()||cfg.skip===today();
+ if(curUrl)URL.revokeObjectURL(curUrl);curUrl=n?URL.createObjectURL(n.blob):'';
+ const tot=items.length,pct=tot?Math.round(p.length/tot*100):0;
+ $('today').innerHTML=n?`<h2>${doneToday?(cfg.skip===today()&&cfg.lastPost!==today()?"Skipped today — next up":"Today's done ✓ — next up"):'Post today'} · part ${part(n)}</h2><video src="${curUrl}" controls playsinline preload="metadata"></video>
+ <textarea id="tc" rows="2" placeholder="${esc(cap(n))}">${esc(n.caption)}</textarea>
+ <button class="big" id="sh">${doneToday?'Share next one':'Post to TikTok'}</button>
+ <button class="g" id="cp">Copy caption</button><button class="g" id="dl">Download</button><button class="g" id="mk">Mark as done</button>${doneToday?'':'<button class="g" id="sk">Skip today</button>'}
+ <div class="bar"><i style="width:${pct}%"></i></div><div class="mut">${streak()>1?"🔥 "+streak()+"-day streak · ":""}${p.length} posted · ${q.length} left · ${q.length} day${q.length==1?'':'s'} of content</div>`
+ :`${tot?'<h2>Today</h2><p><b>Nothing queued.</b> Add your next episodes below ↓</p>':'<h2>Welcome 👋</h2><ol style="margin:0;padding-left:20px;line-height:1.7"><li>Add your videos below (all at once is fine)</li><li>Each day tap <b>Post to TikTok</b> — the caption is copied for you</li><li>iPhone/iPad: Share → Add to Home Screen. Then it works offline.</li></ol>'}${p.length?`<div class="mut">${p.length} posted so far. Nice!</div>`:''}`;
+ if(n){$('sh').onclick=()=>share(n);$('dl').onclick=()=>download(n);$('cp').onclick=async()=>{try{await navigator.clipboard.writeText(cap(n));toast('Caption copied')}catch(e){toast('Copy failed')}};if($('sk'))$('sk').onclick=()=>{cfg.skip=today();saveCfg();render();toast('Skipped - queue shifted')};$('mk').onclick=()=>mark(n);$('tc').onchange=async e=>{n.caption=e.target.value;await put(n);render()}}
+ $('q').innerHTML=q.length>1?q.slice(1).map((i,k)=>`<div class="it"><img src="${i.thumb}" alt=""><div class="m"><div class="nm">${esc(i.name)}</div><div class="mut">${fmt(ds[k+1])} · part ${part(i)}</div></div>
+ <button class="g s" data-u="${i.id}">↑</button><button class="g s" data-d="${i.id}">↓</button><button class="g s" data-x="${i.id}">✕</button></div>`).join(''):'<p class="mut">Nothing else queued.</p>';
+ $('pc').textContent=p.length;$('p').innerHTML=p.length?[...p].reverse().map(i=>`<div class="it"><img src="${i.thumb}" alt=""><div class="m"><div class="nm">${esc(i.name)}</div><div class="mut">posted ${fmt(i.postedOn)}</div></div><button class="g s" data-r="${i.id}">Undo</button></div>`).join(''):'<p class="mut">Nothing yet.</p>';
+ $('rem').textContent=cfg.rem?'Reminders: ON (tap to turn off)':'Turn on reminders';
+ if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(e=>$('stor').textContent='Storage used: '+(e.usage/1048576).toFixed(0)+' MB')}
+function download(i){const a=document.createElement('a');a.href=URL.createObjectURL(i.blob);a.download=i.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4)}
+async function share(i){try{await navigator.clipboard.writeText(cap(i))}catch(e){}
+ const f=new File([i.blob],i.name,{type:i.blob.type||'video/mp4'});
+ try{if(navigator.canShare&&navigator.canShare({files:[f]})){toast('Caption copied — paste it in TikTok');await navigator.share({files:[f],text:cap(i)});if(confirm('Posted it? Mark as done?'))mark(i)}
+ else{download(i);toast('Downloaded + caption copied. Upload it in TikTok.')}}catch(e){if(e.name!=='AbortError')toast('Share failed: '+e.message)}}
+function streak(){const s=new Set(cfg.days||[]);let d=s.has(today())?today():addDays(today(),-1),n=0;while(s.has(d)){n++;d=addDays(d,-1)}return n}
+async function mark(i){i.postedOn=today();cfg.days=[...new Set([...(cfg.days||[]),i.postedOn])];await put(i);cfg.lastPost=i.postedOn;saveCfg();render()}
+document.addEventListener('click',async e=>{const t=e.target,D=t.dataset||{};
+ if(D.x&&confirm('Remove this video?')){await del(D.x);render()}
+ if(D.r){const i=items.find(x=>x.id===D.r);i.postedOn='';await put(i);render()}
+ for(const [k,dir] of [['u',-1],['d',1]])if(D[k]){const q=items.filter(i=>!i.postedOn),a=q.findIndex(i=>i.id===D[k]),b=a+dir;if(q[b]&&b>0){[q[a].order,q[b].order]=[q[b].order,q[a].order];await put(q[a]);await put(q[b]);render()}}});
+$('rem').onclick=async()=>{if(!cfg.rem){if(!('Notification'in window))return toast('Reminders not supported here');if(await Notification.requestPermission()!=='granted')return toast('Allow notifications to use reminders')}cfg.rem=!cfg.rem;saveCfg();render();toast(cfg.rem?'Reminders on (app must be open/installed)':'Reminders off')};
+setInterval(async()=>{if(!cfg.rem||Notification.permission!=='granted'||cfg.lastPost===today()||cfg.lastNotif===today())return;
+ const n=new Date(),[h,m]=cfg.rt.split(':').map(Number);if(n.getHours()*60+n.getMinutes()<h*60+m||!items.some(i=>!i.postedOn))return;cfg.lastNotif=today();saveCfg();
+ try{const r=await navigator.serviceWorker.ready;r.showNotification('Time to post!',{body:'Your next TikTok episode is ready.',icon:'icon-192.png'})}catch(e){new Notification('Time to post!')}},30000);
+$('exp').onclick=()=>{const b=new Blob([JSON.stringify({cfg,items:items.map(i=>({name:i.name,caption:i.caption,postedOn:i.postedOn}))},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='tiktok-planner-backup.json';a.click();toast('Backup saved (settings + captions, not the videos)')};
+$('imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());Object.assign(cfg,d.cfg||{});saveCfg();for(const m of d.items||[]){const i=items.find(x=>x.name===m.name);if(i){i.caption=m.caption;i.postedOn=m.postedOn;await put(i)}}for(const k of ['tpl','sp','sd','rt'])$(k).value=cfg[k];toast('Backup restored');render()}catch(err){toast('Bad backup file')}e.target.value=''};
+let dp;addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e;$('inst').style.display='inline-block'});$('inst').onclick=()=>dp&&dp.prompt();
+const net=()=>{const o=navigator.onLine;$('net').textContent=o?'online':'offline';$('net').className='pill'+(o?'':' o')};addEventListener('online',net);addEventListener('offline',net);net();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+render();
+</script></body></html>
