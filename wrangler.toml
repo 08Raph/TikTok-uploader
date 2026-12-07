@@ -1,0 +1,18 @@
+name = "tiktok-scheduler"
+main = "src/worker.js"
+compatibility_date = "2025-01-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[triggers]
+crons = ["* * * * *"]   # checks every minute for videos that are due
+
+[[kv_namespaces]]
+binding = "DATA"
+id = "PASTE_KV_ID_HERE"
+
+[[r2_buckets]]
+binding = "VIDEOS"
+bucket_name = "tiktok-videos"
