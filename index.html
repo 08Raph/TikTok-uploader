@@ -29,12 +29,12 @@ details summary{cursor:pointer;font-weight:600}
 <h1>TikTok Daily Planner <span id="net" class="pill">online</span> <button class="g s" id="inst" style="display:none">Install app</button></h1>
 <div class="card" id="today"></div>
 <label class="drop" id="dz"><input type="file" id="f" accept="video/*" multiple hidden>＋ Tap or drop your videos here<br><span class="mut">They stay on this device. Works offline.</span></label>
-<div class="card"><h2>Coming up</h2><div id="q"></div></div>
+<div class="card"><h2>Coming up</h2><div class="mut" id="sum"></div><button class="g s" id="srt">Sort by number</button><button class="g s" id="ics">Add to calendar (.ics)</button><div id="q"></div></div>
 <div class="card"><details><summary>Settings</summary><br>
 <div class="row"><div><label>Caption (use {n} for part number)</label><input id="tpl"></div>
-<div><label>First part #</label><input id="sp" type="number" min="1"></div></div>
-<div class="row" style="margin-top:8px"><div><label>Start date</label><input id="sd" type="date"></div>
-<div><label>Daily reminder time</label><input id="rt" type="time"></div></div>
+<div><label>Continue from part/day #</label><input id="sp" type="number" min="1"></div></div>
+<div class="row" style="margin-top:8px"><div><label>Start on (date)</label><input id="sd" type="date"></div>
+<div><label>Upload each day at</label><input id="rt" type="time"></div></div>
 <button class="g" id="rem">Turn on reminders</button><button class="g" id="exp">Export backup</button><label class="g" style="display:inline-block;border:1px solid var(--bd);border-radius:12px;padding:10px 14px;margin:3px;cursor:pointer;color:var(--tx);font-size:16px">Import backup<input type="file" id="imp" accept=".json" hidden></label><div class="mut" id="stor"></div></details></div>
 <div class="card"><details><summary>Posted (<span id="pc">0</span>)</summary><div id="p"></div></details></div>
 <div id="toast"></div>
@@ -56,7 +56,9 @@ function thumb(file){return new Promise(res=>{const v=document.createElement('vi
  v.onloadeddata=()=>{v.currentTime=Math.min(0.5,(v.duration||1)/2)};
  v.onseeked=()=>{try{const c=document.createElement('canvas');c.width=88;c.height=116;const x=c.getContext('2d'),r=Math.max(88/v.videoWidth,116/v.videoHeight);
   x.drawImage(v,(88-v.videoWidth*r)/2,(116-v.videoHeight*r)/2,v.videoWidth*r,v.videoHeight*r);done(c.toDataURL('image/jpeg',.6))}catch(e){done('')}}})}
-async function addFiles(list){const fs=[...list].filter(f=>f.type.startsWith('video/')||/\.(mp4|mov|webm)$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+const key=n=>{const s=n.replace(/\.[^.]+$/,''),m=s.match(/\d+/g);return [m?0:1,s.replace(/\d+/g,'').trim().toLowerCase(),m?Math.max(...m.map(Number)):0]};
+const smart=(a,b)=>{const A=a.name||a,B=b.name||b,x=key(A),y=key(B);return x[0]!==y[0]?x[0]-y[0]:x[1]<y[1]?-1:x[1]>y[1]?1:x[2]!==y[2]?x[2]-y[2]:A.localeCompare(B,undefined,{numeric:true})};
+async function addFiles(list){const fs=[...list].filter(f=>f.type.startsWith('video/')||/\.(mp4|mov|webm)$/i.test(f.name)).sort(smart);
  if(!fs.length)return toast('No videos found');let o=items.reduce((m,i)=>Math.max(m,i.order),0);
  for(const f of fs)await put({id:crypto.randomUUID(),name:f.name,blob:f,order:++o,caption:'',postedOn:'',thumb:await thumb(f)});
  toast(fs.length+' video(s) added');render()}
@@ -69,16 +71,16 @@ function dates(q){let d=cfg.sd>today()?cfg.sd:today();if(cfg.lastPost===today()&
 async function render(){items=await all();const q=items.filter(i=>!i.postedOn),p=items.filter(i=>i.postedOn),ds=dates(q),n=q[0],doneToday=cfg.lastPost===today()||cfg.skip===today();
  if(curUrl)URL.revokeObjectURL(curUrl);curUrl=n?URL.createObjectURL(n.blob):'';
  const tot=items.length,pct=tot?Math.round(p.length/tot*100):0;
- $('today').innerHTML=n?`<h2>${doneToday?(cfg.skip===today()&&cfg.lastPost!==today()?"Skipped today — next up":"Today's done ✓ — next up"):'Post today'} · part ${part(n)}</h2><video src="${curUrl}" controls playsinline preload="metadata"></video>
+ $('today').innerHTML=n?`<h2>${doneToday?(cfg.skip===today()&&cfg.lastPost!==today()?"Skipped today — next up":"Today's done ✓ — next up"):(cfg.sd>today()?'Starts '+fmt(cfg.sd):'Post today')} · part ${part(n)}</h2><video src="${curUrl}" controls playsinline preload="metadata"></video>
  <textarea id="tc" rows="2" placeholder="${esc(cap(n))}">${esc(n.caption)}</textarea>
  <button class="big" id="sh">${doneToday?'Share next one':'Post to TikTok'}</button>
  <button class="g" id="cp">Copy caption</button><button class="g" id="dl">Download</button><button class="g" id="mk">Mark as done</button>${doneToday?'':'<button class="g" id="sk">Skip today</button>'}
  <div class="bar"><i style="width:${pct}%"></i></div><div class="mut">${streak()>1?"🔥 "+streak()+"-day streak · ":""}${p.length} posted · ${q.length} left · ${q.length} day${q.length==1?'':'s'} of content</div>`
  :`${tot?'<h2>Today</h2><p><b>Nothing queued.</b> Add your next episodes below ↓</p>':'<h2>Welcome 👋</h2><ol style="margin:0;padding-left:20px;line-height:1.7"><li>Add your videos below (all at once is fine)</li><li>Each day tap <b>Post to TikTok</b> — the caption is copied for you</li><li>iPhone/iPad: Share → Add to Home Screen. Then it works offline.</li></ol>'}${p.length?`<div class="mut">${p.length} posted so far. Nice!</div>`:''}`;
  if(n){$('sh').onclick=()=>share(n);$('dl').onclick=()=>download(n);$('cp').onclick=async()=>{try{await navigator.clipboard.writeText(cap(n));toast('Caption copied')}catch(e){toast('Copy failed')}};if($('sk'))$('sk').onclick=()=>{cfg.skip=today();saveCfg();render();toast('Skipped - queue shifted')};$('mk').onclick=()=>mark(n);$('tc').onchange=async e=>{n.caption=e.target.value;await put(n);render()}}
- $('q').innerHTML=q.length>1?q.slice(1).map((i,k)=>`<div class="it"><img src="${i.thumb}" alt=""><div class="m"><div class="nm">${esc(i.name)}</div><div class="mut">${fmt(ds[k+1])} · part ${part(i)}</div></div>
+ $('q').innerHTML=q.length>1?q.slice(1).map((i,k)=>`<div class="it"><img src="${i.thumb}" alt=""><div class="m"><div class="nm">${esc(i.name)}</div><div class="mut">${fmt(ds[k+1])} · ${cfg.rt} · part ${part(i)}</div></div>
  <button class="g s" data-u="${i.id}">↑</button><button class="g s" data-d="${i.id}">↓</button><button class="g s" data-x="${i.id}">✕</button></div>`).join(''):'<p class="mut">Nothing else queued.</p>';
- $('pc').textContent=p.length;$('p').innerHTML=p.length?[...p].reverse().map(i=>`<div class="it"><img src="${i.thumb}" alt=""><div class="m"><div class="nm">${esc(i.name)}</div><div class="mut">posted ${fmt(i.postedOn)}</div></div><button class="g s" data-r="${i.id}">Undo</button></div>`).join(''):'<p class="mut">Nothing yet.</p>';
+ $('sum').textContent=q.length?q.length+' scheduled · '+fmt(ds[0])+' → '+fmt(ds[q.length-1])+' at '+cfg.rt+' (add more any time - they go to the end)':'';$('pc').textContent=p.length;$('p').innerHTML=p.length?[...p].reverse().map(i=>`<div class="it"><img src="${i.thumb}" alt=""><div class="m"><div class="nm">${esc(i.name)}</div><div class="mut">posted ${fmt(i.postedOn)}</div></div><button class="g s" data-r="${i.id}">Undo</button></div>`).join(''):'<p class="mut">Nothing yet.</p>';
  $('rem').textContent=cfg.rem?'Reminders: ON (tap to turn off)':'Turn on reminders';
  if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(e=>$('stor').textContent='Storage used: '+(e.usage/1048576).toFixed(0)+' MB')}
 function download(i){const a=document.createElement('a');a.href=URL.createObjectURL(i.blob);a.download=i.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4)}
@@ -91,14 +93,19 @@ async function mark(i){i.postedOn=today();cfg.days=[...new Set([...(cfg.days||[]
 document.addEventListener('click',async e=>{const t=e.target,D=t.dataset||{};
  if(D.x&&confirm('Remove this video?')){await del(D.x);render()}
  if(D.r){const i=items.find(x=>x.id===D.r);i.postedOn='';await put(i);render()}
- for(const [k,dir] of [['u',-1],['d',1]])if(D[k]){const q=items.filter(i=>!i.postedOn),a=q.findIndex(i=>i.id===D[k]),b=a+dir;if(q[b]&&b>0){[q[a].order,q[b].order]=[q[b].order,q[a].order];await put(q[a]);await put(q[b]);render()}}});
+ for(const [k,dir] of [['u',-1],['d',1]])if(D[k]){const q=items.filter(i=>!i.postedOn),a=q.findIndex(i=>i.id===D[k]),b=a+dir;if(q[b]){[q[a].order,q[b].order]=[q[b].order,q[a].order];await put(q[a]);await put(q[b]);render()}}});
 $('rem').onclick=async()=>{if(!cfg.rem){if(!('Notification'in window))return toast('Reminders not supported here');if(await Notification.requestPermission()!=='granted')return toast('Allow notifications to use reminders')}cfg.rem=!cfg.rem;saveCfg();render();toast(cfg.rem?'Reminders on (app must be open/installed)':'Reminders off')};
 setInterval(async()=>{if(!cfg.rem||Notification.permission!=='granted'||cfg.lastPost===today()||cfg.lastNotif===today())return;
  const n=new Date(),[h,m]=cfg.rt.split(':').map(Number);if(n.getHours()*60+n.getMinutes()<h*60+m||!items.some(i=>!i.postedOn))return;cfg.lastNotif=today();saveCfg();
  try{const r=await navigator.serviceWorker.ready;r.showNotification('Time to post!',{body:'Your next TikTok episode is ready.',icon:'icon-192.png'})}catch(e){new Notification('Time to post!')}},30000);
-$('exp').onclick=()=>{const b=new Blob([JSON.stringify({cfg,items:items.map(i=>({name:i.name,caption:i.caption,postedOn:i.postedOn}))},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='tiktok-planner-backup.json';a.click();toast('Backup saved (settings + captions, not the videos)')};
-$('imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());Object.assign(cfg,d.cfg||{});saveCfg();for(const m of d.items||[]){const i=items.find(x=>x.name===m.name);if(i){i.caption=m.caption;i.postedOn=m.postedOn;await put(i)}}for(const k of ['tpl','sp','sd','rt'])$(k).value=cfg[k];toast('Backup restored');render()}catch(err){toast('Bad backup file')}e.target.value=''};
+$('exp').onclick=()=>{const b=new Blob([JSON.stringify({cfg,items:items.map(i=>({name:i.name,caption:i.caption,postedOn:i.postedOn,order:i.order}))},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='tiktok-planner-backup.json';a.click();toast('Backup saved (settings + captions, not the videos)')};
+$('imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());Object.assign(cfg,d.cfg||{});saveCfg();for(const m of d.items||[]){const i=items.find(x=>x.name===m.name);if(i){i.caption=m.caption;i.postedOn=m.postedOn;if(m.order!=null)i.order=m.order;await put(i)}}for(const k of ['tpl','sp','sd','rt'])$(k).value=cfg[k];toast('Backup restored');render()}catch(err){toast('Bad backup file')}e.target.value=''};
 let dp;addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e;$('inst').style.display='inline-block'});$('inst').onclick=()=>dp&&dp.prompt();
+$('srt').onclick=async()=>{const q=items.filter(i=>!i.postedOn),os=q.map(i=>i.order).sort((a,b)=>a-b);q.sort(smart);for(let k=0;k<q.length;k++){q[k].order=os[k];await put(q[k])}toast('Sorted by number');render()};
+$('ics').onclick=()=>{const q=items.filter(i=>!i.postedOn),ds=dates(q),[h,m]=cfg.rt.split(':'),z=n=>String(n).padStart(2,'0'),esc2=t=>t.replace(/([,;\\])/g,'\\$1').replace(/\n/g,' ');
+ let s='BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//TikTokDaily//EN\r\n';
+ q.forEach((i,k)=>{const d=ds[k].replaceAll('-','');s+=`BEGIN:VEVENT\r\nUID:${i.id}@tdu\r\nDTSTAMP:${d}T000000Z\r\nDTSTART:${d}T${z(h)}${z(m)}00\r\nDTEND:${d}T${z(h)}${z(m)}00\r\nSUMMARY:Post TikTok part ${part(i)}\r\nDESCRIPTION:${esc2(cap(i))}\r\nBEGIN:VALARM\r\nTRIGGER:PT0M\r\nACTION:DISPLAY\r\nDESCRIPTION:Post TikTok\r\nEND:VALARM\r\nEND:VEVENT\r\n`});
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([s+'END:VCALENDAR'],{type:'text/calendar'}));a.download='tiktok-schedule.ics';a.click();toast(q.length+' days added to a calendar file - open it to import')};
 const net=()=>{const o=navigator.onLine;$('net').textContent=o?'online':'offline';$('net').className='pill'+(o?'':' o')};addEventListener('online',net);addEventListener('offline',net);net();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
