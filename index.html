@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TikTok Scheduler</title>
+<style>
+:root{--bg:#f6f6f9;--card:#fff;--tx:#14141c;--mut:#6b6b7b;--ac:#fe2c55;--bd:#e3e3ea}
+@media(prefers-color-scheme:dark){:root{--bg:#11111b;--card:#1b1b28;--tx:#f1f1f6;--mut:#9a9ab0;--bd:#2c2c3d}}
+*{box-sizing:border-box}body{margin:0 auto;font:16px system-ui,sans-serif;background:var(--bg);color:var(--tx);padding:14px;max-width:820px}
+h1{font-size:20px;margin:6px 0}h2{font-size:13px;margin:0 0 8px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:14px;margin:12px 0}
+button,input,select{font:inherit;color:inherit}button{background:var(--ac);color:#fff;border:0;border-radius:10px;padding:9px 14px;cursor:pointer;margin:3px 3px 3px 0}
+button.g{background:transparent;color:var(--tx);border:1px solid var(--bd)}button.s{padding:4px 9px;font-size:14px}
+input,select{background:var(--bg);border:1px solid var(--bd);border-radius:9px;padding:8px;width:100%}label{display:block;font-size:13px;color:var(--mut)}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1;min-width:140px}.mut{color:var(--mut);font-size:13px}
+.drop{border:2px dashed var(--bd);border-radius:14px;padding:22px;text-align:center;color:var(--mut);cursor:pointer;display:block}.drop.on{border-color:var(--ac)}
+.it{padding:10px 0;border-top:1px solid var(--bd)}.it:first-child{border-top:0}.top{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill{font-size:12px;padding:2px 9px;border-radius:99px;background:#6b6b7b;color:#fff}.pill.scheduled{background:#2d6cdf}.pill.posted{background:#1a9f5b}.pill.failed{background:#d33}.pill.posting,.pill.processing,.pill.uploading{background:#e08a00}
+</style></head><body>
+<div id="login" class="card" hidden><h2>Connect to your backend</h2><input id="be" placeholder="Backend address (https://....workers.dev)" style="margin-bottom:8px"><input type="password" id="pw" placeholder="Your app password"><button id="lg">Log in</button><span class="mut" id="le"></span></div>
+<div id="app" hidden>
+<h1>TikTok Scheduler <span id="conn" class="pill">…</span> <button class="s" id="cb">Connect TikTok</button></h1>
+<div class="card" id="kc" hidden><h2>TikTok keys (one time, like the PC app)</h2><div class="row"><div><label>Client key</label><input id="ck"></div><div><label>Client secret</label><input id="cs" type="password"></div></div><button id="sk">Save keys</button><div class="mut">Add this Redirect URI in your TikTok developer app: <b id="ru"></b></div></div>
+<div class="card"><h2>Schedule</h2><div class="row">
+<div><label>Continue from part/day #</label><input id="sp" type="number" min="1"></div>
+<div><label>Start on</label><input id="sd" type="date"></div>
+<div><label>Upload each day at</label><input id="tm" type="time"></div>
+<div><label>Privacy</label><select id="pv"><option value="SELF_ONLY">Private (until TikTok approves your app)</option><option value="PUBLIC_TO_EVERYONE">Public</option><option value="MUTUAL_FOLLOW_FRIENDS">Friends</option></select></div></div>
+<label style="margin-top:8px">Caption ({n} = part #, {title} = file name)</label><input id="tpl">
+<button class="g" id="ap">Apply schedule to all (one per day, in this order)</button>
+<div class="mut">Or set the exact date &amp; time of each video below. Videos upload from the cloud - this page doesn't need to stay open.</div></div>
+<label class="drop" id="dz"><input type="file" id="f" accept="video/*" multiple hidden>＋ Add videos (tap or drop)<br><span class="mut">Auto-sorted by the number in the title. New ones go to the end.</span></label>
+<div class="card"><h2>Queue <span id="sum" class="mut"></span></h2><div id="list"></div></div></div>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let S={posts:[],settings:{}},L=JSON.parse(localStorage.getItem('tsl')||'{}');L.sd=L.sd||new Date().toISOString().slice(0,10);L.tm=L.tm||'18:00';
+const B=()=>(localStorage.getItem('tsb')||'').replace(/\/$/,''),TOK=()=>localStorage.getItem('tst')||'';
+const api=async(p,o={})=>{const r=await fetch(B()+p,{...o,headers:{'content-type':'application/json',authorization:'Bearer '+TOK()}});if(r.status===401){show(false);throw new Error('auth')}const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.status);return j};
+const show=v=>{$('app').hidden=!v;$('login').hidden=v};
+$('be').value=localStorage.getItem('tsb')||'';
+$('lg').onclick=async()=>{localStorage.setItem('tsb',$('be').value.trim());try{const r=await api('/api/login',{method:'POST',body:JSON.stringify({password:$('pw').value})});localStorage.setItem('tst',r.token);init()}catch(e){$('le').textContent=' Could not log in - check the backend address and password'}};
+const loc=iso=>{const d=new Date(iso);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)};
+const slot=k=>{const d=new Date(L.sd+'T'+L.tm);d.setDate(d.getDate()+k);return d.toISOString()};
+const nextAt=()=>{const l=S.posts[S.posts.length-1];if(!l)return slot(0);const d=new Date(l.at),[h,m]=L.tm.split(':');d.setDate(d.getDate()+1);d.setHours(+h,+m,0,0);return d.toISOString()};
+const key=n=>{const s=n.replace(/\.[^.]+$/,''),m=s.match(/\d+/g);return[m?0:1,s.replace(/\d+/g,'').trim().toLowerCase(),m?Math.max(...m.map(Number)):0]};
+const smart=(a,b)=>{const x=key(a.name),y=key(b.name);return x[0]!==y[0]?x[0]-y[0]:x[1]<y[1]?-1:x[1]>y[1]?1:x[2]!==y[2]?x[2]-y[2]:a.name.localeCompare(b.name,undefined,{numeric:true})};
+let tmr;const saveSoon=()=>{clearTimeout(tmr);tmr=setTimeout(()=>api('/api/meta',{method:'PUT',body:JSON.stringify({order:S.posts.map(p=>p.id),items:Object.fromEntries(S.posts.map(p=>[p.id,{at:p.at,caption:p.caption}])),settings:S.settings})}),500)};
+const lock=p=>['posting','processing','posted'].includes(p.status);
+function render(){const cfg=S.settings;$('sp').value=cfg.startPart||1;$('tpl').value=cfg.tpl||'';$('pv').value=cfg.privacy||'SELF_ONLY';$('sd').value=L.sd;$('tm').value=L.tm;
+ const left=S.posts.filter(p=>p.status==='scheduled'||p.status==='uploading').length;$('sum').textContent=S.posts.length?`· ${left} scheduled, ${S.posts.filter(p=>p.status==='posted').length} posted`:'';
+ $('list').innerHTML=S.posts.length?S.posts.map((p,i)=>`<div class="it" data-id="${p.id}"><div class="top"><div class="nm">Part ${(+cfg.startPart||1)+i} · ${esc(p.name)}</div><span class="pill ${p.status}" id="pg-${p.id}">${p.status}</span></div>
+ <div class="row" style="margin:6px 0"><input type="datetime-local" data-at="${p.id}" value="${loc(p.at)}" ${lock(p)?'disabled':''}><input data-cap="${p.id}" placeholder="Caption (blank = template)" value="${esc(p.caption)}" ${lock(p)?'disabled':''}></div>
+ ${p.error?`<div class="mut" style="color:#d33">${esc(p.error)}</div>`:''}
+ <button class="g s" data-u="${i}">↑</button><button class="g s" data-d="${i}">↓</button>${lock(p)?'':`<button class="s" data-now="${p.id}">Post now</button>`}<button class="g s" data-x="${p.id}">✕</button></div>`).join(''):'<p class="mut">No videos yet.</p>'}
+const pl=(i,j)=>{[S.posts[i],S.posts[j]]=[S.posts[j],S.posts[i]];if(!lock(S.posts[i])&&!lock(S.posts[j]))[S.posts[i].at,S.posts[j].at]=[S.posts[j].at,S.posts[i].at];saveSoon();render()};
+document.addEventListener('click',async e=>{const D=e.target.dataset||{};
+ if(D.u!==undefined&&+D.u>0)pl(+D.u,+D.u-1);if(D.d!==undefined&&+D.d<S.posts.length-1)pl(+D.d,+D.d+1);
+ if(D.x&&confirm('Remove this video?')){await api('/api/posts/'+D.x,{method:'DELETE'});S.posts=S.posts.filter(p=>p.id!==D.x);render()}
+ if(D.now){await api('/api/posts/'+D.now+'/now',{method:'POST'});refresh()}});
+document.addEventListener('change',e=>{const D=e.target.dataset||{};let p;
+ if(D.at&&(p=S.posts.find(x=>x.id===D.at))){p.at=new Date(e.target.value).toISOString();saveSoon()}
+ if(D.cap&&(p=S.posts.find(x=>x.id===D.cap))){p.caption=e.target.value;saveSoon()}});
+for(const k of['sd','tm'])$(k).onchange=()=>{L[k]=$(k).value;localStorage.setItem('tsl',JSON.stringify(L))};
+$('sp').onchange=()=>{S.settings.startPart=+$('sp').value||1;saveSoon();render()};$('tpl').onchange=()=>{S.settings.tpl=$('tpl').value;saveSoon()};$('pv').onchange=()=>{S.settings.privacy=$('pv').value;saveSoon()};
+$('ap').onclick=()=>{let k=0;for(const p of S.posts)if(!lock(p))p.at=slot(k++);saveSoon();render()};
+function up(id,f){return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('PUT',B()+'/api/posts/'+id+'/video');x.setRequestHeader('authorization','Bearer '+TOK());x.upload.onprogress=e=>{const el=$('pg-'+id);if(el)el.textContent='uploading '+Math.round(e.loaded/e.total*100)+'%'};x.onload=()=>x.status<300?res():rej(new Error('Upload failed ('+x.status+') - files over 100 MB need a paid Cloudflare plan'));x.onerror=()=>rej(new Error('Upload failed'));x.send(f)})}
+async function addFiles(list){const fs=[...list].filter(f=>f.type.startsWith('video/')||/\.(mp4|mov|webm)$/i.test(f.name)).sort(smart);
+ for(const f of fs){const at=nextAt();try{const{id}=await api('/api/posts',{method:'POST',body:JSON.stringify({name:f.name,size:f.size,at})});S.posts.push({id,name:f.name,at,caption:'',status:'uploading'});render();await up(id,f);const p=S.posts.find(x=>x.id===id);p.status='scheduled';render()}catch(e){alert(e.message)}}refresh()}
+$('f').onchange=e=>{addFiles(e.target.files);e.target.value=''};const dz=$('dz');
+['dragover','dragenter'].forEach(v=>dz.addEventListener(v,e=>{e.preventDefault();dz.classList.add('on')}));['dragleave','drop'].forEach(v=>dz.addEventListener(v,e=>{e.preventDefault();dz.classList.remove('on')}));dz.addEventListener('drop',e=>addFiles(e.dataTransfer.files));
+async function refresh(){try{const s=await api('/api/state');$('conn').textContent=s.connected?'TikTok connected':'not connected';$('conn').style.background=s.connected?'#1a9f5b':'#d33';$('cb').textContent=s.connected?'Reconnect':'Connect TikTok';$('ru').textContent=B()+'/api/tiktok/callback';$('kc').hidden=s.connected&&s.hasKeys;
+ if(document.activeElement&&document.activeElement.matches('input'))return;S=s;render()}catch(e){}}
+async function init(){try{await api('/api/state');show(true);await refresh();setInterval(refresh,15000)}catch(e){show(false)}}
+$('cb').onclick=()=>{location.href=B()+'/api/tiktok/login?token='+encodeURIComponent(TOK())+'&return='+encodeURIComponent(location.origin+location.pathname)};
+$('sk').onclick=async()=>{try{await api('/api/keys',{method:'PUT',body:JSON.stringify({k:$('ck').value,s:$('cs').value})});$('ck').value=$('cs').value='';alert('Saved - now tap Connect TikTok');refresh()}catch(e){alert(e.message)}};
+init();
+</script></body></html>

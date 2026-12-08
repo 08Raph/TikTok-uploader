@@ -1,0 +1,5 @@
+GITHUB PAGES (the website / screen)
+1. github.com -> New repository -> Add file > Upload files -> drag in EVERYTHING in this folder (index.html is the app) -> Commit.
+2. Settings -> Pages -> Deploy from a branch -> main / (root) -> Save. Open the link it gives you.
+3. The site needs the BACKEND (other ZIP) - run "node setup.js" there once, then paste its workers.dev address into this site.
+Why: GitHub Pages can only show a page; the part that posts to TikTok on schedule must run in the cloud (backend).
